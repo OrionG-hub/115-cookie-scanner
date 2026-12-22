@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>115 Cookie Scanner</title>
+    <link rel="stylesheet" href="/static/styles.css?v=20260527-8" />
+  </head>
+  <body>
+    <main class="shell">
+      <section class="hero" aria-labelledby="page-title">
+        <div class="hero-copy">
+          <p class="eyebrow">115 Cookie Scanner</p>
+          <h1 id="page-title">扫码获取 115 Cookie</h1>
+          <p class="subtitle">选择设备类型，用 115 App 扫码确认后，一键复制 Cookie。</p>
+        </div>
+        <div class="glass-device" aria-hidden="true">
+          <div class="device-top"></div>
+          <div class="device-screen">
+            <div class="scan-ring"></div>
+            <div class="scan-line"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="workspace">
+        <div class="panel control-panel">
+          <div class="panel-heading">
+            <span class="step">01</span>
+            <div>
+              <h2>生成二维码</h2>
+              <p>默认 Android，通常兼容性最好。</p>
+            </div>
+          </div>
+
+          <label class="field-label" for="appType">登录客户端</label>
+          <select id="appType">
+            <option value="web">网页版</option>
+            <option value="android">115生活(Android端)</option>
+            <option value="115android" selected>115(Android端)</option>
+            <option value="ios">115生活(iOS端)</option>
+            <option value="115ipad">115(iPad端)</option>
+            <option value="tv">115网盘(Android电视端)</option>
+            <option value="alipaymini">115生活(支付宝小程序)</option>
+            <option value="wechatmini">115生活(微信小程序)</option>
+            <option value="qandroid">115管理(Android端)</option>
+            <option value="115ios">115(iOS端)</option>
+          </select>
+
+          <div class="actions">
+            <button id="startButton" class="primary" type="button">生成二维码</button>
+            <button id="resetButton" class="secondary" type="button" disabled>重置</button>
+          </div>
+        </div>
+
+        <div class="panel qr-panel">
+          <div class="panel-heading compact">
+            <span class="step">02</span>
+            <div>
+              <h2>扫码确认</h2>
+              <p id="statusText">等待生成二维码</p>
+            </div>
+          </div>
+            <div class="qr-stage">
+            <img id="qrImage" alt="115 登录二维码" />
+            <div id="qrPlaceholder" class="qr-placeholder">115</div>
+          </div>
+        </div>
+
+        <div class="panel result-panel">
+          <div class="panel-heading">
+            <span class="step">03</span>
+            <div>
+              <h2>复制 Cookie</h2>
+              <p>Cookie 只展示在当前页面，不会落盘保存。</p>
+            </div>
+          </div>
+          <textarea id="cookieOutput" spellcheck="false" placeholder="扫码确认后会显示 Cookie" readonly></textarea>
+          <div class="actions">
+            <button id="copyButton" class="primary" type="button" disabled>复制 Cookie</button>
+            <button id="clearButton" class="secondary" type="button">清空</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="activity" aria-label="状态日志">
+        <div class="activity-head">
+          <h2>状态</h2>
+          <button id="clearLogButton" class="text-button" type="button">清空日志</button>
+        </div>
+        <ul id="eventLog"></ul>
+      </section>
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script src="/static/app.js?v=20260716-2" defer></script>
+  </body>
+</html>
