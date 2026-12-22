@@ -1,15 +1,26 @@
-FROM python:3.12-slim
+FROM rust:1-alpine AS builder
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PORT=8080
+RUN apk add --no-cache musl-dev
 
 WORKDIR /app
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY Cargo.toml Cargo.lock ./
+RUN mkdir -p src && echo "fn main() {}" > src/main.rs
+RUN cargo build --release --locked && rm -rf src
 
-COPY . .
+COPY src ./src
+COPY static ./static
+COPY templates ./templates
+RUN touch src/main.rs && cargo build --release --locked
 
+FROM alpine:3
+
+ENV PORT=8080 \
+    UPSTREAM_TIMEOUT=12 \
+    STATUS_TIMEOUT=35
+
+COPY --from=builder /app/target/release/cookie-scanner-115 /usr/local/bin/cookie-scanner-115
+
+USER nobody
 EXPOSE 8080
-CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT} --no-access-log"]
+ENTRYPOINT ["/usr/local/bin/cookie-scanner-115"]

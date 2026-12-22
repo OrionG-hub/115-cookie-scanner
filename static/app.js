@@ -30,14 +30,29 @@ const els = {
 let session = 0;
 let polling = false;
 let lastStatus = null;
+let abortController = null;
 
 function setBusy(isBusy) {
   els.startButton.disabled = isBusy;
   els.resetButton.disabled = !isBusy;
 }
 
-function delay(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function delay(ms, signal) {
+  return new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve();
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      resolve();
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
 function setStatus(message, tone = "neutral") {
@@ -54,19 +69,25 @@ function showToast(message) {
 
 function log(message) {
   const item = document.createElement("li");
-  const time = new Date().toLocaleTimeString("zh-CN", { hour12: false });
-  item.innerHTML = `<span>${time}</span><p>${message}</p>`;
+  const timeEl = document.createElement("span");
+  timeEl.textContent = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+  const textEl = document.createElement("p");
+  textEl.textContent = String(message);
+  item.append(timeEl, textEl);
   els.eventLog.prepend(item);
 }
 
 async function requestJson(url, options = {}) {
+  const headers = {
+    ...(options.headers || {}),
+  };
+  if (options.body && !headers["Content-Type"]) {
+    headers["Content-Type"] = "application/json";
+  }
   const response = await fetch(url, {
     cache: "no-store",
     ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
-    },
+    headers,
   });
   const data = await response.json().catch(() => null);
   if (!response.ok) {
@@ -76,15 +97,25 @@ async function requestJson(url, options = {}) {
 }
 
 function resetCanvas() {
+  els.qrImage.onload = null;
+  els.qrImage.onerror = null;
   els.qrImage.removeAttribute("src");
   els.qrImage.classList.remove("ready");
   els.qrPlaceholder.hidden = false;
+}
+
+function abortActiveRequests() {
+  if (abortController) {
+    abortController.abort();
+    abortController = null;
+  }
 }
 
 function resetFlow() {
   session += 1;
   polling = false;
   lastStatus = null;
+  abortActiveRequests();
   resetCanvas();
   setStatus("等待生成二维码");
   setBusy(false);
@@ -102,17 +133,23 @@ async function drawQr(dataUrl) {
   if (!dataUrl) {
     throw new Error("二维码图片生成失败");
   }
-  els.qrImage.src = dataUrl;
   await new Promise((resolve, reject) => {
     els.qrImage.onload = resolve;
     els.qrImage.onerror = () => reject(new Error("二维码图片加载失败"));
+    els.qrImage.src = dataUrl;
   });
   els.qrImage.classList.add("ready");
   els.qrPlaceholder.hidden = true;
 }
 
 async function startFlow() {
+  abortActiveRequests();
   const current = ++session;
+  const controller = new AbortController();
+  abortController = controller;
+  const { signal } = controller;
+  const app = els.appType.value;
+
   polling = true;
   lastStatus = null;
   setBusy(true);
@@ -125,19 +162,24 @@ async function startFlow() {
   try {
     const token = await requestJson(API.token, {
       method: "POST",
-      body: JSON.stringify({ app: els.appType.value }),
+      body: JSON.stringify({ app }),
+      signal,
     });
+    if (current !== session) return;
+
     const payload = token?.data;
     if (!payload?.qrcode || !payload?.uid || !payload?.time || !payload?.sign) {
       throw new Error("115 返回的二维码数据不完整");
     }
-    if (current !== session) return;
+
     await drawQr(payload.qrcode_png);
+    if (current !== session) return;
+
     setStatus("请使用 115 App 扫码", "active");
     log("二维码已生成");
-    await pollStatus(current, payload);
+    await pollStatus(current, payload, app, signal);
   } catch (error) {
-    if (current !== session) return;
+    if (current !== session || error?.name === "AbortError") return;
     polling = false;
     setStatus(error.message || "生成失败", "error");
     log(error.message || "生成失败");
@@ -146,24 +188,48 @@ async function startFlow() {
 }
 
 function getStatus(response) {
-  const value = response?.data?.status ?? response?.status ?? response?.data?.state ?? response?.state;
-  const numeric = Number(value);
-  return Number.isNaN(numeric) ? value : numeric;
+  if (response?.state === 0) {
+    if (Number(response?.code) === 40199002) {
+      return -1;
+    }
+    return { error: response?.message || response?.error || "状态查询异常" };
+  }
+
+  const raw = response?.data?.status ?? response?.status;
+  if (raw === undefined || raw === null || raw === "") {
+    if (response?.state === 1) {
+      return 0;
+    }
+    return undefined;
+  }
+
+  const numeric = Number(raw);
+  return Number.isNaN(numeric) ? raw : numeric;
 }
 
 function getCookiePayload(result) {
   return result?.data?.cookie || result?.data?.cookie_header || result?.cookie || result?.cookie_header;
 }
 
-async function pollStatus(current, payload) {
+async function pollStatus(current, payload, app, signal) {
   let failures = 0;
-  while (polling && current === session) {
+  while (polling && current === session && !signal.aborted) {
     try {
-      const params = new URLSearchParams({ uid: payload.uid, time: payload.time, sign: payload.sign });
-      const response = await requestJson(`${API.status}?${params.toString()}`);
-      failures = 0;
+      const params = new URLSearchParams({
+        uid: String(payload.uid),
+        time: String(payload.time),
+        sign: String(payload.sign),
+      });
+      const response = await requestJson(`${API.status}?${params.toString()}`, { signal });
+      if (current !== session) return;
+
       const status = getStatus(response);
-      if (status !== lastStatus) {
+      if (status && typeof status === "object" && "error" in status) {
+        throw new Error(status.error);
+      }
+
+      failures = 0;
+      if (status !== undefined && status !== lastStatus) {
         lastStatus = status;
         const message = statusText[status] || `未知状态：${status}`;
         setStatus(message, status === 1 ? "active" : "neutral");
@@ -173,7 +239,7 @@ async function pollStatus(current, payload) {
       }
 
       if (status === 2) {
-        await fetchCookie(current, payload.uid);
+        await fetchCookie(current, payload.uid, app, signal);
         return;
       }
       if (status === -1 || status === -2) {
@@ -182,6 +248,7 @@ async function pollStatus(current, payload) {
         return;
       }
     } catch (error) {
+      if (current !== session || error?.name === "AbortError") return;
       failures += 1;
       if (failures === 1) {
         setStatus("状态查询暂时不稳定，正在重试", "neutral");
@@ -195,17 +262,21 @@ async function pollStatus(current, payload) {
         return;
       }
     }
-    await delay(1800);
+
+    await delay(500, signal);
+    if (current !== session) return;
   }
 }
 
-async function fetchCookie(current, uid) {
+async function fetchCookie(current, uid, app, signal) {
   try {
     const result = await requestJson(API.result, {
       method: "POST",
-      body: JSON.stringify({ uid, app: els.appType.value }),
+      body: JSON.stringify({ uid: String(uid), app }),
+      signal,
     });
     if (current !== session) return;
+
     const cookie = getCookiePayload(result);
     if (!cookie) {
       throw new Error("115 未返回 Cookie");
@@ -218,6 +289,7 @@ async function fetchCookie(current, uid) {
     log("Cookie 已生成，请妥善保管");
     showToast("Cookie 获取成功");
   } catch (error) {
+    if (current !== session || error?.name === "AbortError") return;
     setStatus(error.message || "Cookie 获取失败", "error");
     log(error.message || "Cookie 获取失败");
     polling = false;
