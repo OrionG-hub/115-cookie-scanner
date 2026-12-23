@@ -129,17 +129,32 @@ function formatCookie(cookie) {
     .join("; ");
 }
 
-async function drawQr(dataUrl) {
+async function drawQr(dataUrl, signal) {
   if (!dataUrl) {
     throw new Error("二维码图片生成失败");
   }
+  if (signal?.aborted) return;
   await new Promise((resolve, reject) => {
-    els.qrImage.onload = resolve;
-    els.qrImage.onerror = () => reject(new Error("二维码图片加载失败"));
+    const cleanup = () => {
+      els.qrImage.onload = null;
+      els.qrImage.onerror = null;
+      signal?.removeEventListener("abort", onAbort);
+    };
+    const onAbort = () => {
+      cleanup();
+      resolve();
+    };
+    els.qrImage.onload = () => {
+      cleanup();
+      resolve();
+    };
+    els.qrImage.onerror = () => {
+      cleanup();
+      reject(new Error("二维码图片加载失败"));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
     els.qrImage.src = dataUrl;
   });
-  els.qrImage.classList.add("ready");
-  els.qrPlaceholder.hidden = true;
 }
 
 async function startFlow() {
@@ -172,9 +187,11 @@ async function startFlow() {
       throw new Error("115 返回的二维码数据不完整");
     }
 
-    await drawQr(payload.qrcode_png);
+    await drawQr(payload.qrcode_png, signal);
     if (current !== session) return;
 
+    els.qrImage.classList.add("ready");
+    els.qrPlaceholder.hidden = true;
     setStatus("请使用 115 App 扫码", "active");
     log("二维码已生成");
     await pollStatus(current, payload, app, signal);
@@ -228,12 +245,15 @@ async function pollStatus(current, payload, app, signal) {
         throw new Error(status.error);
       }
 
+      const hadFailures = failures > 0;
       failures = 0;
-      if (status !== undefined && status !== lastStatus) {
+      if (status !== undefined && (status !== lastStatus || hadFailures)) {
+        const changed = status !== lastStatus;
         lastStatus = status;
         const message = statusText[status] || `未知状态：${status}`;
-        setStatus(message, status === 1 ? "active" : "neutral");
-        if (!response?.data?.transient) {
+        const tone = status === 1 ? "active" : (status === -1 || status === -2) ? "error" : "neutral";
+        setStatus(message, tone);
+        if (changed && !response?.data?.transient) {
           log(message);
         }
       }
@@ -243,6 +263,7 @@ async function pollStatus(current, payload, app, signal) {
         return;
       }
       if (status === -1 || status === -2) {
+        resetCanvas();
         polling = false;
         setBusy(false);
         return;
@@ -301,13 +322,23 @@ async function copyCookie() {
   const value = els.cookieOutput.value.trim();
   if (!value) return;
   try {
+    if (!navigator.clipboard?.writeText) {
+      throw new Error("clipboard api unavailable");
+    }
     await navigator.clipboard.writeText(value);
     showToast("已复制到剪贴板");
     log("已复制 Cookie");
   } catch {
+    els.cookieOutput.focus();
     els.cookieOutput.select();
-    document.execCommand("copy");
-    showToast("已尝试复制");
+    els.cookieOutput.setSelectionRange(0, value.length);
+    const copied = document.execCommand("copy");
+    if (copied) {
+      showToast("已复制到剪贴板");
+      log("已复制 Cookie");
+    } else {
+      showToast("复制失败，请手动全选复制");
+    }
   }
 }
 

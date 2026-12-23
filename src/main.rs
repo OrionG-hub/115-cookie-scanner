@@ -155,6 +155,10 @@ async fn static_app_js() -> Response {
         .into_response()
 }
 
+async fn favicon() -> StatusCode {
+    StatusCode::NO_CONTENT
+}
+
 async fn fallback_handler(req: Request) -> Response {
     let path = req.uri().path();
     if path == "/api" || path.starts_with("/api/") {
@@ -204,6 +208,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/qrcode/result", post(qrcode_result))
         .route("/static/styles.css", get(static_styles).head(static_styles))
         .route("/static/app.js", get(static_app_js).head(static_app_js))
+        .route("/favicon.ico", get(favicon).head(favicon))
         .fallback(fallback_handler)
         .layer(middleware::from_fn(security_headers))
         .with_state(state)
@@ -595,5 +600,13 @@ mod tests {
 
         let resp = client.head(format!("{app_base}/")).send().await.unwrap();
         assert_eq!(resp.status(), StatusCode::OK);
+
+        // /favicon.ico -> 204
+        let resp = client
+            .get(format!("{app_base}/favicon.ico"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::NO_CONTENT);
     }
 }
