@@ -25,7 +25,47 @@ const els = {
   cookieOutput: document.getElementById("cookieOutput"),
   eventLog: document.getElementById("eventLog"),
   toast: document.getElementById("toast"),
+  themeToggle: document.getElementById("themeToggle"),
 };
+
+const themeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+
+function getSystemTheme() {
+  return themeQuery.matches ? "dark" : "light";
+}
+
+function getActiveTheme() {
+  return document.documentElement.dataset.theme || getSystemTheme();
+}
+
+function renderThemeButton() {
+  if (!els.themeToggle) return;
+  const isDark = getActiveTheme() === "dark";
+  const label = isDark ? "浅色" : "深色";
+  const action = isDark ? "切换为浅色模式" : "切换为深色模式";
+  const icon = isDark
+    ? '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>'
+    : '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>';
+  els.themeToggle.innerHTML = `${icon}<span>${label}</span>`;
+  els.themeToggle.setAttribute("aria-label", action);
+  els.themeToggle.setAttribute("title", action);
+}
+
+function toggleTheme() {
+  const next = getActiveTheme() === "dark" ? "light" : "dark";
+  if (next === getSystemTheme()) {
+    delete document.documentElement.dataset.theme;
+    try {
+      localStorage.removeItem("theme");
+    } catch {}
+  } else {
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem("theme", next);
+    } catch {}
+  }
+  renderThemeButton();
+}
 
 let session = 0;
 let polling = false;
@@ -361,4 +401,19 @@ els.appType.addEventListener("change", () => {
   log(`已切换客户端：${els.appType.options[els.appType.selectedIndex].text}`);
 });
 
+if (els.themeToggle) {
+  els.themeToggle.addEventListener("click", toggleTheme);
+}
+
+themeQuery.addEventListener("change", () => {
+  if (document.documentElement.dataset.theme === getSystemTheme()) {
+    delete document.documentElement.dataset.theme;
+    try {
+      localStorage.removeItem("theme");
+    } catch {}
+  }
+  renderThemeButton();
+});
+
+renderThemeButton();
 resetFlow();

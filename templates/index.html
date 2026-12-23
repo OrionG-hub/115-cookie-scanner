@@ -3,9 +3,18 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
     <title>115 Cookie Scanner</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23111'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23fff' font-family='-apple-system,sans-serif' font-size='26' font-weight='800'%3E115%3C/text%3E%3C/svg%3E" />
-    <link rel="stylesheet" href="/static/styles.css?v=20261222-1" />
+    <script>
+      (() => {
+        try {
+          const t = localStorage.getItem("theme");
+          if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+        } catch {}
+      })();
+    </script>
+    <link rel="stylesheet" href="/static/styles.css?v=20261223-2" />
   </head>
   <body>
     <main class="shell">
@@ -27,6 +36,7 @@
               </svg>
               GitHub 开源仓库
             </a>
+            <button id="themeToggle" class="theme-toggle" type="button" aria-label="切换深浅色主题"></button>
           </div>
         </div>
         <div class="glass-device" aria-hidden="true">
@@ -116,6 +126,6 @@
     </main>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    <script src="/static/app.js?v=20261223-1" defer></script>
+    <script src="/static/app.js?v=20261223-2" defer></script>
   </body>
 </html>
